@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>Elite Poker 2D - Professional Table</title>
+    <style>
+        :root {
+            --poker-green: #1a5e20;
+            --table-border: #3d2b1f;
+            --gold: #ffcf40;
+            --card-red: #d32f2f;
+            --chip-stack: #b71c1c;
+        }
+
+        body {
+            margin: 0; background: #0a0a0a; color: white;
+            font-family: 'Segoe UI', "Microsoft JhengHei", sans-serif;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; overflow: hidden;
+        }
+
+        /* 遊戲桌區域 */
+        .table-container {
+            position: relative; width: 1000px; height: 500px;
+            background: radial-gradient(circle, #2e7d32 0%, #1b5e20 100%);
+            border: 15px solid var(--table-border);
+            border-radius: 250px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.8), inset 0 0 100px #000;
+            margin-bottom: 40px;
+        }
+
+        /* 玩家區域 */
+        .player-box {
+            position: absolute; width: 140px; text-align: center;
+            transition: all 0.3s ease;
+        }
+        .p0 { bottom: -30px; left: 50%; transform: translateX(-50%); } /* 玩家 */
+        .p1 { left: 40px; top: 50%; transform: translateY(-50%); }
+        .p2 { top: 20px; left: 50%; transform: translateX(-50%); }
+        .p3 { right: 40px; top: 50%; transform: translateY(-50%); }
+
+        /* 卡牌樣式 (2D 優化版) */
+        .card {
+            width: 55px; height: 80px; background: white; border-radius: 6px;
+            display: inline-block; margin: 2px; color: black; font-weight: bold;
+            font-size: 1.2rem; position: relative; border: 1px solid #ccc;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.3);
+            animation: fadeIn 0.5s ease-out;
+        }
+        .card.red { color: var(--card-red); }
+        .card.back {
+            background: linear-gradient(135deg, #1a237e 0%, #0d47a1 100%);
+            border: 2px solid white;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* 籌碼圖示 */
+        .chips-icon {
+            display: inline-block; width: 20px; height: 20px;
+            background: var(--chip-stack); border-radius: 50%;
+            border: 2px dashed white; margin-right: 5px; vertical-align: middle;
+        }
+
+        /* 狀態文字與底池 */
+        .pot-display {
+            position: absolute; top: 35%; left: 50%; transform: translateX(-50%);
+            font-size: 2rem; font-weight: bold; color: var(--gold);
+            text-shadow: 2px 2px 4px #000;
+        }
+        #community-cards {
+            position: absolute; top: 52%; left: 50%; transform: translate(-50%, -50%);
+            display: flex; gap: 10px; min-height: 80px;
+        }
+
+        /* 控制面板 */
+        .controls {
+            background: #1a1a1a; padding: 20px 40px; border-radius: 10px;
+            display: flex; gap: 20px; align-items: center;
+            border-top: 4px solid var(--gold);
+        }
+        .action-group { display: flex; gap: 10px; }
+        .btn {
+            padding: 10px 20px; border-radius: 5px; border: none;
+            font-weight: bold; cursor: pointer; transition: 0.2s;
+            background: #333; color: white;
+        }
+        .btn:hover:not(:disabled) { background: #555; }
+        .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+        .btn-gold { background: var(--gold); color: black; }
+
+        /* Raise 拖曳區域 */
+        .raise-slider-box {
+            display: flex; flex-direction: column; align-items: center;
+            gap: 5px; padding: 0 20px; border-left: 1px solid #444;
+        }
+        input[type="range"] { width: 150px; accent-color: var(--gold); }
+
+        #msg-bar { margin-bottom: 10px; font-size: 1.2rem; color: var(--gold); height: 1.5rem; }
+    </style>
+</head>
+<body>
+
+    <div id="msg-bar">歡迎來到皇家牌桌</div>
+
+    <div class="table-container">
+        <div class="pot-display">POT: $<span id="pot-val">0</span></div>
+        <div id="community-cards"></div>
+
+        <div class="player-box p1"><div id="p1-hand"></div><div><span class="chips-icon"></span>AI Felix<br>$<span id="p1-chips">10000</span></div></div>
+        <div class="player-box p2"><div id="p2-hand"></div><div><span class="chips-icon"></span>AI Aneka<br>$<span id="p2-chips">10000</span></div></div>
+        <div class="player-box p3"><div id="p3-hand"></div><div><span class="chips-icon"></span>AI Jude<br>$<span id="p3-chips">10000</span></div></div>
+        
+        <div class="player-box p0">
+            <div id="p0-hand"></div>
+            <div style="color:var(--gold); font-weight:bold; margin-top:10px;">
+                <span class="chips-icon"></span>YOU: $<span id="p0-chips">10000</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="action-group">
+            <button class="btn" onclick="playAction('FOLD')">棄牌 FOLD</button>
+            <button class="btn" id="check-btn" onclick="playAction('CHECK')">過牌 CHECK</button>
+            <button class="btn" id="call-btn" onclick="playAction('CALL')">跟注 CALL</button>
+        </div>
+
+        <div class="raise-slider-box">
+            <div style="font-size: 0.9rem;">RAISE: $<span id="raise-val-display">500</span></div>
+            <input type="range" id="raise-slider" min="100" max="5000" step="100" value="500" oninput="updateRaiseText(this.value)">
+            <button class="btn btn-gold" onclick="playAction('RAISE')">確認加注</button>
+        </div>
+    </div>
+
+<script>
+    const SUITS = ['♠', '♥', '♦', '♣'];
+    const VALUES = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+    let game = { deck: [], community: [], pot: 0, phase: 0, currentCall: 0, players: [] };
+
+    function init() {
+        game.players = [
+            { id: 0, chips: 10000, hand: [], active: true },
+            { id: 1, chips: 10000, hand: [], active: true },
+            { id: 2, chips: 10000, hand: [], active: true },
+            { id: 3, chips: 10000, hand: [], active: true }
+        ];
+        startNewRound();
+    }
+
+    function updateRaiseText(v) { document.getElementById('raise-val-display').textContent = v; }
+
+    async function startNewRound() {
+        game.deck = [];
+        for (let s of SUITS) for (let v of VALUES) game.deck.push({ s, v });
+        game.deck.sort(() => Math.random() - 0.5);
+        
+        game.community = [];
+        game.phase = 0;
+        game.pot = 400; // 盲注
+        game.currentCall = 0;
+
+        game.players.forEach(p => {
+            p.active = true;
+            p.hand = [game.deck.pop(), game.deck.pop()];
+        });
+
+        renderTable(false);
+        updateMsg("正在發牌...");
+        await sleep(1000);
+        updateMsg("請選擇動作");
+        toggleButtons();
+    }
+
+    function renderTable(showAll) {
+        game.players.forEach(p => {
+            const handDiv = document.getElementById(`p${p.id}-hand`);
+            handDiv.innerHTML = p.hand.map(card => {
+                const isRed = card.s === '♥' || card.s === '♦';
+                if (p.id !== 0 && !showAll) return `<div class="card back"></div>`;
+                return `<div class="card ${isRed ? 'red' : ''}">${card.v}<br>${card.s}</div>`;
+            }).join('');
+            document.getElementById(`p${p.id}-chips`).textContent = p.chips;
+        });
+
+        const commDiv = document.getElementById('community-cards');
+        commDiv.innerHTML = game.community.map(card => {
+            const isRed = card.s === '♥' || card.s === '♦';
+            return `<div class="card ${isRed ? 'red' : ''}">${card.v}<br>${card.s}</div>`;
+        }).join('');
+
+        document.getElementById('pot-val').textContent = game.pot;
+    }
+
+    function toggleButtons() {
+        // 如果當前需要跟注的金額 > 0，則不能 Check
+        document.getElementById('check-btn').disabled = game.currentCall > 0;
+        document.getElementById('call-btn').disabled = game.currentCall === 0;
+    }
+
+    async function playAction(type) {
+        if (type === 'FOLD') return startNewRound();
+
+        if (type === 'RAISE') {
+            let amt = parseInt(document.getElementById('raise-slider').value);
+            game.players[0].chips -= amt;
+            game.pot += amt * 2; // 模擬對手跟進
+            game.currentCall = 0; 
+            updateMsg(`你加注了 $${amt}`);
+        } else if (type === 'CALL') {
+            game.pot += game.currentCall;
+            game.currentCall = 0;
+            updateMsg("你選擇跟注");
+        } else {
+            updateMsg("你選擇過牌");
+        }
+
+        renderTable(false);
+        await sleep(1000);
+        nextPhase();
+    }
+
+    async function nextPhase() {
+        game.phase++;
+        if (game.phase === 1) { // Flop
+            updateMsg("沉澱中... 準備發出公牌 (FLOP)");
+            await sleep(1000);
+            game.community.push(game.deck.pop(), game.deck.pop(), game.deck.pop());
+        } else if (game.phase === 2 || game.phase === 3) {
+            updateMsg("沉澱中... 準備發出公牌");
+            await sleep(1000);
+            game.community.push(game.deck.pop());
+        } else {
+            return showdown();
+        }
+        renderTable(false);
+        toggleButtons();
+    }
+
+    async function showdown() {
+        updateMsg("攤牌對決！");
+        renderTable(true);
+        await sleep(2000);
+        let winnerIdx = Math.floor(Math.random() * 4);
+        game.players[winnerIdx].chips += game.pot;
+        updateMsg(`${winnerIdx === 0 ? '你' : 'AI ' + winnerIdx} 贏得了底池！`);
+        await sleep(3000);
+        startNewRound();
+    }
+
+    function updateMsg(m) { document.getElementById('msg-bar').textContent = m; }
+    function sleep(ms) { return new Promise(res => setTimeout(res, ms)); }
+
+    window.onload = init;
+</script>
+</body>
+</html>
